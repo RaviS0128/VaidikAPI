@@ -1879,9 +1879,19 @@ namespace API.Controllers
                 if (Convert.ToDecimal(a["Items"]) <= 0 || !Convert.ToBoolean(a["Serviceable"]) || paise < 100)
                     return Reply("100", "This order cannot be paid online");
 
+                // the address is saved now, so the webhook can place the order even if the app is closed after paying
+                string firstName = json.FirstName, lastName = json.LastName, address = json.Address,
+                       landmark = json.Landmark, city = json.City, pincode = json.Pincode, contact = json.Contactnumber;
+                if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(address) ||
+                    string.IsNullOrWhiteSpace(city) || string.IsNullOrWhiteSpace(contact))
+                    return Reply("100", "Please fill the delivery address");
+
                 string id = RazorpayHelper.CreateOrder(paise, orderGUID.Replace("-", ""));
+                if (string.IsNullOrEmpty(new DataManager().addshipping(orderGUID, firstName, lastName ?? "", address, landmark ?? "",
+                        city, pincode, contact, userName, Convert.ToDecimal(a["Delivery"]), "", "")))
+                    return Reply("100", "Could not save the delivery address");
                 decimal discount = Convert.ToDecimal(a["Discount"]);
-                razorpay.SaveNew(id, orderGUID, userName, paise, Convert.ToString(a["CartKey"]), discount > 0 ? coupon : "", discount);
+                razorpay.SaveNew(id, orderGUID, userName, paise, discount > 0 ? coupon : "", discount);
                 return Reply("200", "Success", new Dictionary<string, object>
                 {
                     { "razorpayOrderId", id }, { "amount", paise }, { "keyId", RazorpayHelper.KeyId }
@@ -1933,6 +1943,21 @@ namespace API.Controllers
                     }
                     
 
+                    if (PaymentMode == "Razorpay")
+                    {
+                        string razorpayOrderId = json.razorpay_order_id;
+                        string signature = json.razorpay_signature;
+                        if (!RazorpayHelper.IsValidSignature(razorpayOrderId, ReferenceID, signature))
+                            return Reply("100", "Payment could not be verified");
+                        // "Already" means the webhook placed this order first
+                        string outcome = new RazorpayHelper().Confirm(razorpayOrderId, ReferenceID, null, orderGUID, UserName);
+                        if (outcome == "Confirmed" || outcome == "Already")
+                            return Reply("200", "Success", orderGUID);
+                        return Reply("100", "Payment received but the order changed. Contact us with payment id " + ReferenceID);
+                    }
+                    if (PaymentMode != "COD")
+                        return Reply("100", "Please update the app to use online payment");
+
                     string couponCode = json.couponcode;   // old APKs do not send it
                     var razorpay = new RazorpayHelper();
                     DataRow amount = razorpay.CartAmount(orderGUID, UserName, Pincode, couponCode);
@@ -1943,26 +1968,7 @@ namespace API.Controllers
                     Delivery_Charge = Convert.ToDecimal(amount["Delivery"]);
                     OrderStatus = "Confirmed";
 
-                    if (PaymentMode == "COD")
-                    {
-                        ReferenceID = "COD";
-                    }
-                    else if (PaymentMode == "Razorpay")
-                    {
-                        string razorpayOrderId = json.razorpay_order_id;
-                        string signature = json.razorpay_signature;
-                        if (!RazorpayHelper.IsValidSignature(razorpayOrderId, ReferenceID, signature))
-                            return Reply("100", "Payment could not be verified");
-                        if (!razorpay.Claim(razorpayOrderId, ReferenceID, orderGUID, UserName, Paise(amount), Convert.ToString(amount["CartKey"])))
-                        {
-                            razorpay.MarkForReview(razorpayOrderId, ReferenceID);
-                            return Reply("100", "Payment received but the order changed. Contact us with payment id " + ReferenceID);
-                        }
-                    }
-                    else
-                    {
-                        return Reply("100", "Please update the app to use online payment");
-                    }
+                    ReferenceID = "COD";
 
                     string result = dm.addshipping(orderGUID, FirstName, LastName, Address, Landmark, City, Pincode, Contactnumber, UserName, Delivery_Charge, Delivery_Date, Delivery_Slot);
 

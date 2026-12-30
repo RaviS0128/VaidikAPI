@@ -47,10 +47,22 @@ namespace APIS.DataClass
         {
             if (!IsConfigured || string.IsNullOrEmpty(razorpayOrderId) || string.IsNullOrEmpty(paymentId) || string.IsNullOrEmpty(signature))
                 return false;
-            using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(Secret)))
+            return SameSignature(Secret, Encoding.UTF8.GetBytes(razorpayOrderId + "|" + paymentId), signature);
+        }
+
+        /// Webhook calls are signed with the webhook secret over the raw request body.
+        public static bool IsValidWebhook(byte[] body, string signature)
+        {
+            string secret = ConfigurationManager.AppSettings["Razorpay.WebhookSecret"] ?? "";
+            if (secret.Length == 0 || secret.Contains("xxxx") || string.IsNullOrEmpty(signature)) return false;
+            return SameSignature(secret, body, signature);
+        }
+
+        private static bool SameSignature(string secret, byte[] data, string signature)
+        {
+            using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret)))
             {
-                byte[] hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(razorpayOrderId + "|" + paymentId));
-                string expected = BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+                string expected = BitConverter.ToString(hmac.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
                 if (expected.Length != signature.Length) return false;
                 int diff = 0;
                 for (int i = 0; i < expected.Length; i++) diff |= expected[i] ^ signature[i];
@@ -72,30 +84,27 @@ namespace APIS.DataClass
             return dt.Rows[0];
         }
 
-        public void SaveNew(string razorpayOrderId, string orderGUID, string userName, long paise, string cartKey, string coupon, decimal discount)
+        public void SaveNew(string razorpayOrderId, string orderGUID, string userName, long paise, string coupon, decimal discount)
         {
             Execute(@"INSERT dbo.Razorpay_Payment (RazorpayOrderId, OrderGUID, UserName, AmountPaise, CartKey, CouponCode, Discount, Status)
-                      VALUES (@Id, @Order, @User, @Amount, @Cart, @Coupon, @Discount, 'Created')",
+                      VALUES (@Id, @Order, @User, @Amount, dbo.Razorpay_CartKey(CONVERT(uniqueidentifier, @Order)), @Coupon, @Discount, 'Created')",
                 new SqlParameter("@Id", razorpayOrderId), new SqlParameter("@Order", orderGUID), new SqlParameter("@User", userName),
-                new SqlParameter("@Amount", paise), new SqlParameter("@Cart", cartKey), new SqlParameter("@Coupon", coupon ?? ""),
-                new SqlParameter("@Discount", discount));
+                new SqlParameter("@Amount", paise), new SqlParameter("@Coupon", coupon ?? ""), new SqlParameter("@Discount", discount));
         }
 
-        /// Marks the payment as used. False if it does not belong to this order / amount / cart, or was already used.
-        public bool Claim(string razorpayOrderId, string paymentId, string orderGUID, string userName, long paise, string cartKey)
+        /// Turns the paid cart into an order. Returns Confirmed, Already, Review or Unknown. Safe to call twice.
+        public string Confirm(string razorpayOrderId, string paymentId, long? paise = null, string orderGUID = null, string userName = null)
         {
-            return Execute(@"UPDATE dbo.Razorpay_Payment SET Status = 'Paid', PaymentId = @Payment
-                      WHERE RazorpayOrderId = @Id AND Status = 'Created' AND OrderGUID = @Order AND UserName = @User
-                        AND AmountPaise = @Amount AND CartKey = @Cart",
-                new SqlParameter("@Id", razorpayOrderId), new SqlParameter("@Payment", paymentId), new SqlParameter("@Order", orderGUID),
-                new SqlParameter("@User", userName), new SqlParameter("@Amount", paise), new SqlParameter("@Cart", cartKey)) == 1;
-        }
-
-        /// Keeps a paid but unmatched payment for a manual check or refund.
-        public void MarkForReview(string razorpayOrderId, string paymentId)
-        {
-            Execute("UPDATE dbo.Razorpay_Payment SET Status = 'Review', PaymentId = @Payment WHERE RazorpayOrderId = @Id AND Status = 'Created'",
-                new SqlParameter("@Id", razorpayOrderId), new SqlParameter("@Payment", paymentId));
+            var cmd = new SqlCommand("Razorpay_Confirm", cnn.con);
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@RazorpayOrderId", razorpayOrderId ?? "");
+            cmd.Parameters.AddWithValue("@PaymentId", paymentId ?? "");
+            cmd.Parameters.AddWithValue("@AmountPaise", (object)paise ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@OrderGUID", (object)orderGUID ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@UserName", (object)userName ?? DBNull.Value);
+            var dt = new DataTable();
+            using (var da = new SqlDataAdapter(cmd)) da.Fill(dt);
+            return Convert.ToString(dt.Rows[0]["Result"]);
         }
 
         private int Execute(string sql, params SqlParameter[] parameters)
