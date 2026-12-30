@@ -187,6 +187,8 @@ namespace API.Models
 		public int No_Of_Uses { get; set; }
 		public string CodeType { get; set; }
 		public int status { get; set; }
+		public decimal MinOrder { get; set; }
+		public decimal MaxDiscount { get; set; }
 	
 	}
 	public class Product_Basic

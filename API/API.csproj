@@ -162,6 +162,7 @@
     <Compile Include="Controllers\VishwajController.cs" />
     <Compile Include="DataClass\DataConnection.cs" />
     <Compile Include="DataClass\DataManager.cs" />
+    <Compile Include="DataClass\RazorpayHelper.cs" />
     <Compile Include="Global.asax.cs">
       <DependentUpon>Global.asax</DependentUpon>
     </Compile>

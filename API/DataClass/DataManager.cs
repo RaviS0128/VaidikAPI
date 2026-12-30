@@ -204,7 +204,7 @@ namespace APIS.DataClass
                 if (cmd.Connection.State == ConnectionState.Open)
                     cmd.Connection.Close();
                 cmd.Dispose();
-                return ex.Message.ToString();
+                return string.Empty;
             }
             finally
             {
@@ -482,6 +482,24 @@ namespace APIS.DataClass
                     cmd.Connection.Close();
                 cmd.Dispose();
                 SqlConnection.ClearPool(cmd.Connection);
+            }
+        }
+        public void ApplyCoupon(string orderGUID, string userName, string code)
+        {
+            var cmd = new SqlCommand("Mob_ApplyCoupon", cnn.con);
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.Parameters.AddWithValue("@orderGUID", orderGUID);
+            cmd.Parameters.AddWithValue("@UserName", userName);
+            cmd.Parameters.AddWithValue("@Code", code);
+            try
+            {
+                if (cmd.Connection.State != ConnectionState.Open) cmd.Connection.Open();
+                cmd.ExecuteNonQuery();
+            }
+            finally
+            {
+                cmd.Connection.Close();
+                cmd.Dispose();
             }
         }
         public DataTable ManageCoupan(string Code)
@@ -947,7 +965,7 @@ namespace APIS.DataClass
         public DataTable GetClasstMaster()
         {
             DataTable dt = new DataTable();
-            var cmd = new SqlCommand("sp_getcat_withoutparent", cnn.con);
+            var cmd = new SqlCommand("Mob_Category_Parent", cnn.con);
             cmd.CommandType = CommandType.StoredProcedure;
 
 
@@ -977,7 +995,7 @@ namespace APIS.DataClass
         public DataTable GetSubClasstMaster(int parentId)
         {
             DataTable dt = new DataTable();
-            var cmd = new SqlCommand("sp_getcat_withparent", cnn.con);
+            var cmd = new SqlCommand("Mob_Category_Child", cnn.con);
             cmd.CommandType = CommandType.StoredProcedure;
             cmd.Parameters.AddWithValue("@parentId", parentId);
 

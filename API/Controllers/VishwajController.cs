@@ -1719,7 +1719,7 @@ namespace API.Controllers
                         rowresult.Clear();
                         rowresult.Add("responseCode", "200");
                         rowresult.Add("message", "Success");
-                        rowresult.Add("responseData", Id);
+                        rowresult.Add("responseData", result);   // GUID of the cart actually used
 
 
                         dm = null;
@@ -1825,6 +1825,75 @@ namespace API.Controllers
             }
         }
         #endregion
+        #region "Quote and Razorpay"
+        private static Dictionary<string, object> Reply(string code, string message, object data = null)
+        {
+            var result = new Dictionary<string, object> { { "responseCode", code }, { "message", message } };
+            if (data != null) result.Add("responseData", data);
+            return result;
+        }
+
+        private static long Paise(DataRow amount)
+        {
+            return (long)Math.Round(Convert.ToDecimal(amount["Total"]) * 100m, 0, MidpointRounding.AwayFromZero);
+        }
+
+        [HttpPost]
+        [Route("app/quote/")]
+        public Dictionary<string, object> quote([FromBody] JObject JObjData)
+        {
+            try
+            {
+                dynamic json = JObjData;
+                DataRow a = new RazorpayHelper().CartAmount((string)json.orderGUID, (string)json.UserName,
+                                                            (string)json.Pincode, (string)json.couponcode);
+                return Reply("200", "Success", new Dictionary<string, object>
+                {
+                    { "items", a["Items"] }, { "gst", a["Gst"] }, { "delivery", a["Delivery"] },
+                    { "discount", a["Discount"] }, { "total", a["Total"] }, { "serviceable", a["Serviceable"] },
+                    { "sameState", a["SameState"] }, { "onlineAvailable", RazorpayHelper.IsConfigured }
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("quote failed: " + ex);
+                return Reply("100", "Could not calculate the order total");
+            }
+        }
+
+        [HttpPost]
+        [Route("app/razorpay/order/")]
+        public Dictionary<string, object> razorpayorder([FromBody] JObject JObjData)
+        {
+            try
+            {
+                dynamic json = JObjData;
+                string orderGUID = json.orderGUID;
+                string userName = json.UserName;
+                string coupon = json.couponcode;
+                if (!RazorpayHelper.IsConfigured) return Reply("100", "Online payment is not available");
+
+                var razorpay = new RazorpayHelper();
+                DataRow a = razorpay.CartAmount(orderGUID, userName, (string)json.Pincode, coupon);
+                long paise = Paise(a);
+                if (Convert.ToDecimal(a["Items"]) <= 0 || !Convert.ToBoolean(a["Serviceable"]) || paise < 100)
+                    return Reply("100", "This order cannot be paid online");
+
+                string id = RazorpayHelper.CreateOrder(paise, orderGUID.Replace("-", ""));
+                decimal discount = Convert.ToDecimal(a["Discount"]);
+                razorpay.SaveNew(id, orderGUID, userName, paise, Convert.ToString(a["CartKey"]), discount > 0 ? coupon : "", discount);
+                return Reply("200", "Success", new Dictionary<string, object>
+                {
+                    { "razorpayOrderId", id }, { "amount", paise }, { "keyId", RazorpayHelper.KeyId }
+                });
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("razorpay order failed: " + ex);
+                return Reply("100", "Online payment is not available right now");
+            }
+        }
+        #endregion
         #region "Checkout"
         [HttpPost]
         [Route("app/checkout/")]
@@ -1845,7 +1914,7 @@ namespace API.Controllers
             string OrderStatus = json.OrderStatus;
             string PaymentMode = json.PaymentMode;
             string ReferenceID = json.ReferenceID;
-            decimal Delivery_Charge = json.deliverycharge;
+            decimal Delivery_Charge = 0;   // decided on the server, the app value is not trusted
             string Delivery_Date = json.deliverydate;
             string Delivery_Slot = json.deliveryslot;
 
@@ -1864,12 +1933,45 @@ namespace API.Controllers
                     }
                     
 
+                    string couponCode = json.couponcode;   // old APKs do not send it
+                    var razorpay = new RazorpayHelper();
+                    DataRow amount = razorpay.CartAmount(orderGUID, UserName, Pincode, couponCode);
+                    if (Convert.ToDecimal(amount["Items"]) <= 0)
+                        return Reply("100", "Your cart is empty");
+                    if (!Convert.ToBoolean(amount["Serviceable"]))
+                        return Reply("100", "Delivery is not available for this pincode");
+                    Delivery_Charge = Convert.ToDecimal(amount["Delivery"]);
+                    OrderStatus = "Confirmed";
+
+                    if (PaymentMode == "COD")
+                    {
+                        ReferenceID = "COD";
+                    }
+                    else if (PaymentMode == "Razorpay")
+                    {
+                        string razorpayOrderId = json.razorpay_order_id;
+                        string signature = json.razorpay_signature;
+                        if (!RazorpayHelper.IsValidSignature(razorpayOrderId, ReferenceID, signature))
+                            return Reply("100", "Payment could not be verified");
+                        if (!razorpay.Claim(razorpayOrderId, ReferenceID, orderGUID, UserName, Paise(amount), Convert.ToString(amount["CartKey"])))
+                        {
+                            razorpay.MarkForReview(razorpayOrderId, ReferenceID);
+                            return Reply("100", "Payment received but the order changed. Contact us with payment id " + ReferenceID);
+                        }
+                    }
+                    else
+                    {
+                        return Reply("100", "Please update the app to use online payment");
+                    }
+
                     string result = dm.addshipping(orderGUID, FirstName, LastName, Address, Landmark, City, Pincode, Contactnumber, UserName, Delivery_Charge, Delivery_Date, Delivery_Slot);
 
                     
 
                     if (string.IsNullOrEmpty(result) == false)
                     {
+                        if (!string.IsNullOrEmpty(couponCode))
+                            dm.ApplyCoupon(orderGUID, UserName, couponCode);
                         dm.UpdateOrderStatus(orderGUID,UserName,OrderStatus,PaymentMode,ReferenceID);
                         rowresult.Clear();
                         rowresult.Add("responseCode", "200");
@@ -2092,6 +2194,8 @@ namespace API.Controllers
                             objGetCoupanInfo.Value = Convert.ToDecimal(dr["Value"]);
                             objGetCoupanInfo.No_Of_Uses = Convert.ToInt32(dr["Uses_No"]);
                             objGetCoupanInfo.status = Convert.ToInt32(dr["Status"]);
+                            objGetCoupanInfo.MinOrder = Convert.ToDecimal(dr["MinOrder"]);
+                            objGetCoupanInfo.MaxDiscount = Convert.ToDecimal(dr["MaxDiscount"]);
 
 
 
@@ -2137,80 +2241,11 @@ namespace API.Controllers
         [Route("app/makepayment/")]
         public Dictionary<string, object> makepayment([FromBody] JObject JObjData)
         {
-            Dictionary<string, object> rowresult = new Dictionary<string, object>();
-            DataManager dm = new DataManager();
-            dynamic json = JObjData;
-            string order_id = json.orderGUID;
-            decimal amount = json.amount;
-            string access_code = "AVMA65JA88AZ63AMZA";
-
-            List<InitiatPayment> ObjGetPlist = new List<InitiatPayment>();
-            try
-            {
-                if (json != null)
-                {
-
-                    if (json.orderGUID == null)
-                    {
-                        dm = null;
-                        rowresult.Clear();
-                        rowresult.Add("responseCode", "100");
-                        rowresult.Add("responseData", "Requested param null or empty!!");
-                        return rowresult;
-                    }
-
-                    string plaintext= "merchant_id=783660&order_id=" + order_id + "&redirect_url=www.vishwaj.in&cancel_url=www.vishwaj.in&amount=" + amount +"&currency=INR";
-                  
-                    string val = dm.Encrypt(plaintext);
-
-                    if (string.IsNullOrEmpty(val) == false)
-                    {
-                        InitiatPayment objInfo = new InitiatPayment();
-                        objInfo.order_id = order_id;
-                        objInfo.access_code = access_code;
-                        objInfo.enc_val = val;
-                        ObjGetPlist.Add(objInfo);
-                        rowresult.Clear();
-                        rowresult.Add("responseCode", "200");
-                        rowresult.Add("message", "Success");
-                        rowresult.Add("responseData", ObjGetPlist);
-
-
-                        dm = null;
-                        return rowresult;
-                    }
-                    else
-                    {
-                        dm = null;
-                        rowresult.Clear();
-                        rowresult.Add("responseCode", "100");
-                        rowresult.Add("message", "fail");
-                        rowresult.Add("responseData", "Some Problem found Here !!");
-
-                        return rowresult;
-                    }
-                }
-                else
-                {
-                    dm = null;
-                    rowresult.Clear();
-                    rowresult.Add("responseCode", "100");
-                    rowresult.Add("responseData", "Requested param null or empty!!");
-                    return rowresult;
-                }
-            }
-            catch (Exception ex)
-            {
-                dm = null;
-                rowresult.Clear();
-                rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
-                return rowresult;
-            }
+            return Reply("100", "This payment method is no longer available");
         }
         #endregion
         #region "AllProductBySearch"
-        [HttpPost]
+                [HttpPost]
         [Route("app/productbysearch/")]
         public Dictionary<string, object> productbysearch([FromBody] JObject JObjData)
         {
