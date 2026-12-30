@@ -632,7 +632,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price ?? 0);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
                         
@@ -774,7 +774,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price ?? 0);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
 
@@ -915,7 +915,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price ?? 0);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
 
@@ -1281,7 +1281,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price / Math.Max(1, objGetProductInfo.Qty));
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, (objGetProductInfo.Price ?? 0) / Math.Max(1, objGetProductInfo.Qty ?? 1));
                         
 
                             ObjcartInfolist.Add(objGetProductInfo);
@@ -2439,7 +2439,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price ?? 0);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
 
