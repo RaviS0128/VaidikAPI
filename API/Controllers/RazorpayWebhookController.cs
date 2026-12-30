@@ -28,6 +28,13 @@ namespace API.Controllers
             {
                 JObject data = JObject.Parse(Encoding.UTF8.GetString(body));
                 string name = (string)data["event"];
+                JToken refund = data.SelectToken("payload.refund.entity");
+                if (name == "refund.failed" && refund != null)
+                {
+                    Db.Query("UPDATE dbo.Order_Request SET Status = 'RefundFailed', UpdatedOn = GETDATE() WHERE RefundId = @p0",
+                             (string)refund["id"]);
+                    return Request.CreateResponse(HttpStatusCode.OK);
+                }
                 JToken payment = data.SelectToken("payload.payment.entity");
                 if ((name != "payment.captured" && name != "order.paid") || payment == null)
                     return Request.CreateResponse(HttpStatusCode.OK);

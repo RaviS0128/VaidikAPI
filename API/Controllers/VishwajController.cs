@@ -16,6 +16,7 @@ using Newtonsoft.Json;
 
 namespace API.Controllers
 {
+    [AppAuth]
     public class VishwajController : APIController
     {
         string basePath = System.Configuration.ConfigurationManager.AppSettings["baseurl"].ToString();
@@ -97,7 +98,8 @@ namespace API.Controllers
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
                 rowresult.Add("message", "fail");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -131,6 +133,13 @@ namespace API.Controllers
                         return rowresult;
                     }
 
+                    if (LoginLimit.IsBlocked(username))
+                    {
+                        rowresult.Add("responseCode", "100");
+                        rowresult.Add("responseData", "Too many wrong attempts. Try again after 15 minutes.");
+                        return rowresult;
+                    }
+
                     DataTable dtlogininfo = dm.IsLogin(username, userpwd);
 
                     if (dtlogininfo != null && dtlogininfo.Rows.Count > 0)
@@ -151,6 +160,8 @@ namespace API.Controllers
                         rowresult.Clear();
                         rowresult.Add("responseCode", "200");
                         rowresult.Add("responseData", ObjGetLoginInfolist);
+                        LoginLimit.Succeeded(username);
+                        rowresult.Add("token", AppTokens.Create(ObjGetLoginInfolist[0].Username));
                         dm = null;
                         return rowresult;
                     }
@@ -158,6 +169,7 @@ namespace API.Controllers
                     {
                         rowresult.Clear();
                         rowresult.Add("responseCode", "100");
+                        LoginLimit.Failed(username);
                         rowresult.Add("responseData", "Username or password is incorrect!!");
                         dm = null;
                         return rowresult;
@@ -177,7 +189,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -207,9 +220,9 @@ namespace API.Controllers
                     string username = json.username;
                     string oldpassword = json.oldpassword;
                     string newpassword = json.newpassword;
-                    string oldpwd = dm.Encrypt(oldpassword);
-                    string newpwd = dm.Encrypt(newpassword);
-                    var result = dm.changesecuritycode(username, oldpwd, newpwd);
+                    var result = dm.changesecuritycode(username, oldpassword, newpassword);
+                    if (result != null && result.StartsWith("Password has been changed"))
+                        AppTokens.RemoveAll(username, AppTokens.FromRequest(Request));   // log out other devices
 
                     if (result != null)
                     {
@@ -321,7 +334,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -353,6 +367,7 @@ namespace API.Controllers
                     }
 
                   dm.logout(username);
+                    AppTokens.RemoveAll(username);
                     rowresult.Clear();
                     rowresult.Add("responseCode", "200");
                     rowresult.Add("message", "Success");
@@ -377,7 +392,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -455,7 +471,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -527,7 +544,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -669,7 +687,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -809,7 +828,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -950,7 +970,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1022,7 +1043,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1103,7 +1125,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1173,7 +1196,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1292,7 +1316,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1318,7 +1343,7 @@ namespace API.Controllers
                 if (json != null)
                 {
 
-                    if (json.username == null || json.productid || json.comments || json.star )
+                    if (json.username == null || json.productid == null || json.comments == null || json.star == null)
                     {
                         dm = null;
                         rowresult.Clear();
@@ -1366,7 +1391,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1442,7 +1468,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1500,7 +1527,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1548,6 +1576,16 @@ namespace API.Controllers
                             }
                                                   
                            
+
+                            DataTable actions = Db.Query("SELECT * FROM dbo.Order_Actions(@p0)", new Guid(objGetOrderInfo.OrderGUID));
+                            if (actions.Rows.Count > 0)
+                            {
+                                DataRow act = actions.Rows[0];
+                                objGetOrderInfo.CanCancel = Convert.ToBoolean(act["CanCancel"]);
+                                objGetOrderInfo.CanReturn = Convert.ToBoolean(act["CanReturn"]);
+                                objGetOrderInfo.RefundInfo = RefundText(Convert.ToString(act["RequestStatus"]),
+                                    act["RefundAmount"] == DBNull.Value ? 0m : Convert.ToDecimal(act["RefundAmount"]));
+                            }
 
                             List<myorderproduct> objproductlist = new List<myorderproduct>();
                             DataTable dtproduct = dm.ProductDetail(objGetOrderInfo.OrderGUID);
@@ -1637,7 +1675,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1677,6 +1716,21 @@ namespace API.Controllers
                     }
                     string Id = string.Empty;
                     string result = string.Empty;
+
+                    if (qty > 0)
+                    {
+                        DataTable stock = Db.Query(@"SELECT p.QTY FROM dbo.Product_Basic p INNER JOIN dbo.Store_Setting s ON s.Id = 1 AND s.StockCheck = 1
+                                                     WHERE p.ProductId = @p0 AND ISNULL(p.QTY, 0) < @p1", productid, qty);
+                        if (stock.Rows.Count > 0)
+                        {
+                            int left = stock.Rows[0][0] == DBNull.Value ? 0 : Math.Max(0, Convert.ToInt32(stock.Rows[0][0]));
+                            string message = left == 0 ? "Out of stock" : "Only " + left + " left in stock";
+                            rowresult.Add("responseCode", "100");
+                            rowresult.Add("message", message);
+                            rowresult.Add("responseData", message);
+                            return rowresult;
+                        }
+                    }
                     
                   if (json.orderGUID == null)
                     {
@@ -1750,7 +1804,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -1820,12 +1875,37 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
         #endregion
         #region "Quote and Razorpay"
+        /// '' when everything in the cart is in stock (or the stock check is off)
+        private static string StockProblem(string orderGUID)
+        {
+            Guid order;
+            if (!Guid.TryParse(orderGUID, out order)) return "";
+            return Convert.ToString(Db.Query("SELECT dbo.Stock_Short(@p0)", order).Rows[0][0]);
+        }
+
+        private static string RefundText(string status, decimal amount)
+        {
+            string rupees = "Rs " + amount.ToString("0.##");
+            switch (status)
+            {
+                case "Requested": return "Return requested";
+                case "Rejected": return "Return was not accepted";
+                case "RefundPending":
+                case "Refunding":
+                case "RefundFailed": return "Refund of " + rupees + " is being processed";
+                case "Refunded": return "Refund of " + rupees + " sent";
+                case "RefundManual": return "Refund of " + rupees + " will be paid by the store";
+                default: return "";
+            }
+        }
+
         private static Dictionary<string, object> Reply(string code, string message, object data = null)
         {
             var result = new Dictionary<string, object> { { "responseCode", code }, { "message", message } };
@@ -1878,6 +1958,8 @@ namespace API.Controllers
                 long paise = Paise(a);
                 if (Convert.ToDecimal(a["Items"]) <= 0 || !Convert.ToBoolean(a["Serviceable"]) || paise < 100)
                     return Reply("100", "This order cannot be paid online");
+                string shortage = StockProblem(orderGUID);
+                if (shortage.Length > 0) return Reply("100", shortage);
 
                 // the address is saved now, so the webhook can place the order even if the app is closed after paying
                 string firstName = json.FirstName, lastName = json.LastName, address = json.Address,
@@ -1965,6 +2047,9 @@ namespace API.Controllers
                         return Reply("100", "Your cart is empty");
                     if (!Convert.ToBoolean(amount["Serviceable"]))
                         return Reply("100", "Delivery is not available for this pincode");
+                    string shortage = StockProblem(orderGUID);
+                    if (shortage.Length > 0)
+                        return Reply("100", shortage);
                     Delivery_Charge = Convert.ToDecimal(amount["Delivery"]);
                     OrderStatus = "Confirmed";
 
@@ -1979,6 +2064,15 @@ namespace API.Controllers
                         if (!string.IsNullOrEmpty(couponCode))
                             dm.ApplyCoupon(orderGUID, UserName, couponCode);
                         dm.UpdateOrderStatus(orderGUID,UserName,OrderStatus,PaymentMode,ReferenceID);
+                        // the database refuses the order if the stock was sold meanwhile
+                        if (Db.Query("SELECT TOP 1 1 FROM dbo.Order_Basic WHERE OrderGUID = @p0 AND OrderStatus = 'Cart'", new Guid(orderGUID)).Rows.Count > 0)
+                        {
+                            Db.Query(@"UPDATE c SET UsedCount = c.UsedCount - 1 FROM dbo.Coupons c
+                                       INNER JOIN dbo.CouponUsage u ON u.CouponId = c.CouponId WHERE u.OrderId = @p0;
+                                       DELETE dbo.CouponUsage WHERE OrderId = @p0;", orderGUID);
+                            string problem = StockProblem(orderGUID);
+                            return Reply("100", problem.Length > 0 ? problem : "Order could not be placed. Please try again.");
+                        }
                         rowresult.Clear();
                         rowresult.Add("responseCode", "200");
                         rowresult.Add("message", "Success");
@@ -2013,7 +2107,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -2090,7 +2185,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -2153,7 +2249,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -2237,7 +2334,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }
@@ -2383,7 +2481,8 @@ namespace API.Controllers
                 dm = null;
                 rowresult.Clear();
                 rowresult.Add("responseCode", "100");
-                rowresult.Add("responseData", ex.Message.ToString());
+                System.Diagnostics.Trace.TraceError(ex.ToString());
+                rowresult.Add("responseData", "Something went wrong. Please try again.");
                 return rowresult;
             }
         }

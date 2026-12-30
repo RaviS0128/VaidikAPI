@@ -147,6 +147,9 @@ namespace API.Models
 		//public string orderdeliverystatusdate { get; set; }
 		public decimal totalPrice { get; set; }
 		public DateTime orderdate { get; set; }
+		public bool CanCancel { get; set; }
+		public bool CanReturn { get; set; }
+		public string RefundInfo { get; set; }
 		public IList<myorderproduct> GetMyorderproducts { get; set; }
 
 	}
