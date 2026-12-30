@@ -632,7 +632,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = objpricelist;
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
                         
@@ -774,7 +774,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = objpricelist;
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
 
@@ -915,7 +915,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = objpricelist;
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
 
@@ -1281,7 +1281,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = objpricelist;
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price / Math.Max(1, objGetProductInfo.Qty));
                         
 
                             ObjcartInfolist.Add(objGetProductInfo);
@@ -1881,6 +1881,18 @@ namespace API.Controllers
             }
         }
         #endregion
+        /// A product without any specification still needs one option, or the app shows no rate and no quantity.
+        /// Id 0 makes the database use the product's own price.
+        private static List<Product_Price_New> WithDefaultOption(List<Product_Price_New> options, decimal productPrice)
+        {
+            int price = Convert.ToInt32(productPrice);
+            if (options.Count == 0 && price > 0)
+                options.Add(new Product_Price_New { ProductSpecificationId = 0, Specification = "Standard", price = price });
+            foreach (var option in options)
+                if (option.price <= 0) option.price = price;
+            return options;
+        }
+
         #region "Quote and Razorpay"
         /// '' when everything in the cart is in stock (or the stock check is off)
         private static string StockProblem(string orderGUID)
@@ -2427,7 +2439,7 @@ namespace API.Controllers
                                     objpricelist.Add(objprice);
                                 }
                             }
-                            objGetProductInfo.product_Price_s = objpricelist;
+                            objGetProductInfo.product_Price_s = WithDefaultOption(objpricelist, objGetProductInfo.Price);
                             List<SelectedItem> selectedlist = new List<SelectedItem>();
                             DataTable dtselected = dm.SelectedOrder(username, objGetProductInfo.ProductId);
 
