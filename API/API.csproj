@@ -158,6 +158,7 @@
     <Compile Include="App_Start\WebApiConfig.cs" />
     <Compile Include="Controllers\APIController.cs" />
     <Compile Include="Controllers\OrderActionController.cs" />
+    <Compile Include="Controllers\TicketController.cs" />
     <Compile Include="DataClass\AppAuth.cs" />
     <Compile Include="Controllers\HomeController.cs" />
     <Compile Include="Controllers\VishwajController.cs" />
